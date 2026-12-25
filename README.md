@@ -4,7 +4,29 @@ A just-for-fun agent skill. Upload an Apple Fitness/Health or Strava image of a 
 
 Output: SVG, PNG, GIF or MP4. The stats can't be edited, and the route is decorative.
 
-## Install
+## Use it in the Claude app (phone or computer)
+
+Set it up once in a browser, then use it on your phone. It works on free accounts too.
+
+**Set up**
+
+1. Download [run-route-art.zip](https://github.com/suman-kr/run-route-art/raw/master/dist/run-route-art.zip). Don't unzip it.
+2. Sign in at [claude.ai](https://claude.ai) in a browser. A computer is easiest.
+3. Turn on code execution in **Settings > Capabilities**. It may be called "Create and edit files".
+4. Go to [claude.ai/plugins](https://claude.ai/plugins), choose **Add > Upload plugin** and pick the ZIP. If you see **Customize** in the sidebar instead, use **Customize > Skills > + > Create skill > Upload a skill**.
+
+**On your phone**
+
+1. Open the Claude app, signed in to the same account.
+2. Start a new chat and attach your Apple Fitness/Health or Strava image. It must show distance, pace and time.
+3. Type "Use run-route-art to make this a heart", or any other shape. For Instagram or WhatsApp, ask for a story video.
+4. Save the PNG or MP4 to your phone and post it.
+
+If Claude doesn't use the skill, start a new chat and mention `run-route-art` by name. To get a newer version, download the ZIP and upload it again. Menu names can change.
+
+## Install for Claude Code
+
+This installs the skill for Claude Code on your computer. It doesn't add it to the Claude phone app.
 
 ```bash
 npx skills add suman-kr/run-route-art -g -a claude-code
@@ -13,6 +35,8 @@ npx skills add suman-kr/run-route-art -g -a claude-code
 Leave out `-g` to install it only in the current project.
 
 ## Requirements
+
+Only needed for the Claude Code install:
 
 - Python 3 with `pip install cairosvg fonttools numpy pillow opencv-python-headless`
 - `tesseract`, to read the numbers from the image independently
