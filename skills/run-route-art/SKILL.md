@@ -67,17 +67,31 @@ If everything passes, don't make a point of the checks; just get on with the art
 
 Don't draw trademarked logos or characters; offer an original shape.
 
-### 4. Draw
+### 4. Choose the background
+**Plain is the default.** Use a map only if the person mentions one:
+
+| They say | Use |
+|---|---|
+| Nothing about the background | No `--background`. SVG, PNG and GIF are transparent, and MP4 is white. |
+| Day map, light map, city | `--background day` |
+| Night map, dark map | `--background night` |
+| A colour, or their own photo | `--background "#ffe8d6"` or `--background photo.jpg` |
+
+"City map" with no day or night means day. The plain version is made for placing over their own image. When you send a plain result, mention in one short line that day and night city maps are available.
+
+The maps are invented: flat streets, buildings, parks and a river that make room for the route. `--seed` changes the city. Never add street or place names, and never call it a real place.
+
+### 5. Draw
 ```bash
 python3 scripts/route_art.py --activity-image UPLOAD --stats stats.json --shape tree --formats svg,png --out OUTDIR/run-art
 ```
 The script repeats the checks and won't draw if they fail. If a module is missing: `pip install --break-system-packages cairosvg fonttools numpy pillow opencv-python-headless`. Video needs `ffmpeg`; text recognition needs `tesseract`.
 
 **Still or animated.** By default make the still image (`svg,png`), and when you send it offer the animated version in one line: a video or GIF where the trail draws itself from the start point to the finish point. If they ask for a video, GIF, animation, story or "moving" route, make that straight away:
-- Video: `--formats mp4 --background "#ffffff" --text dark`, or their photo as the background.
+- Video: `--formats mp4`, white unless a background is set.
 - GIF: `--formats gif`, transparent unless a background is set.
 
-### 5. Look at the result
+### 6. Look at the result
 Check that the shape is recognisable and that distance, pace and time are all there and match the activity image character for character (or the connector's activity). Then send the files.
 
 ## Optional: Strava sign-in
@@ -93,7 +107,7 @@ To draw from the connector, write `record.json` with the raw values the tool ret
 ```json
 {"id": "123456789", "type": "Run", "distance_m": 5340.0, "moving_time_s": 3364, "units": "km"}
 ```
-Use moving time, not elapsed time. `units` follows the person's Strava setting. If the tool gives other units or formatted text, convert to metres and seconds without rounding. Skip steps 1 and 2 and pass `--strava-record record.json` in step 4. Fetch only the activity needed, and don't bring up their other activities, heart rate or location.
+Use moving time, not elapsed time. `units` follows the person's Strava setting. If the tool gives other units or formatted text, convert to metres and seconds without rounding. Skip steps 1 and 2 and pass `--strava-record record.json` in step 5. Fetch only the activity needed, and don't bring up their other activities, heart rate or location.
 
 If they ask to compare an image with Strava: `python3 scripts/verify_activity.py --image UPLOAD --stats stats.json --record record.json`.
 
@@ -102,13 +116,13 @@ If they ask to compare an image with Strava: `python3 scripts/verify_activity.py
 | Option | Use |
 |---|---|
 | `--formats svg,png,gif,mp4` | Any mix. SVG and PNG are still images. GIF and MP4 animate the trail from start to finish. PNG and GIF are transparent unless a background is set. The GIF runs about 7 seconds and loops. The MP4 is a 1080x1920 story, 9 seconds, silent. |
-| `--text light` or `dark` | Light suits dark photos, dark suits light ones. |
-| `--background "#ffffff"` or `photo.jpg` | A colour or their own photo. Output becomes 1080x1920. SVG stays transparent. |
+| `--text light` or `dark` | Leave it out to match the background. Plain transparent art gets dark text, so use `--text light` if it will go over a dark image. |
+| `--background day`, `night`, `"#ffffff"` or `photo.jpg` | A city map, a colour or their own photo. Output becomes 1080x1920. The SVG includes a city map, but stays transparent with a colour or photo. |
 | `--wobble 1` | 0 is clean, 2 is very shaky. |
-| `--seed 25` | Another number gives a different wobble. |
+| `--seed 25` | Another number gives a different wobble and a different city. |
 
-Over another image: SVG, plus PNG because many phone apps reject SVG. Instagram story or WhatsApp status: MP4, not GIF. It can't be transparent, so ask for their photo or use a plain background.
+Over another image: SVG, plus PNG because many phone apps reject SVG. Instagram story or WhatsApp status: MP4, not GIF. It can't be transparent.
 
 ## Limits
 
-The result is decorative. Don't make it if the person says it will serve as proof of a route or a workout, such as for a race, challenge, prize or employer. Don't add invented streets, place names or app logos. Tell the person once that the trail colours are decorative and don't show their real pace along the route.
+The result is decorative. Don't make it if the person says it will serve as proof of a route or a workout, such as for a race, challenge, prize or employer. Apart from the built-in day and night maps, don't add invented streets. Never add place names or app logos. Tell the person once that the trail colours are decorative and don't show their real pace along the route.

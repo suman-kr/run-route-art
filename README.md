@@ -4,6 +4,27 @@ A just-for-fun agent skill. Upload an Apple Fitness/Health or Strava image of a 
 
 Output: SVG, PNG, GIF or MP4. The stats can't be edited, and the route is decorative.
 
+## Examples
+
+All of these were made from one Strava image. Only the shape and background change; the stats stay the same.
+
+| Animated, night map | Day map | Night map |
+|:---:|:---:|:---:|
+| <img src="docs/images/tree-night-map.gif" width="240" alt="Animated tree-shaped route drawing itself on a dark city map"> | <img src="docs/images/tree-day-map.png" width="240" alt="Tree-shaped route on a light city map"> | <img src="docs/images/tree-night-map.png" width="240" alt="Tree-shaped route on a dark city map"> |
+
+| Heart, day map | Star, plain background |
+|:---:|:---:|
+| <img src="docs/images/heart-day-map.png" width="240" alt="Heart-shaped route on a light city map"> | <img src="docs/images/star-plain.png" width="240" alt="Star-shaped route on a white background"> |
+
+## Backgrounds
+
+- **Plain (default):** transparent SVG, PNG and GIF, for placing over your own photo. Videos get a white background.
+- **Day map:** a light flat city with streets, buildings, parks and a river. Say "use the day map".
+- **Night map:** the same style in dark blue. Say "use the night map".
+- **Your own:** give a colour or a photo.
+
+The cities are invented, so they don't show a real place.
+
 ## Use it in the Claude app (phone or computer)
 
 Set it up once in a browser, then use it on your phone. It works on free accounts too.

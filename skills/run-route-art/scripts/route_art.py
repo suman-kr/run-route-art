@@ -6,7 +6,8 @@ import cairosvg
 import numpy as np
 from fontTools.pens.svgPathPen import SVGPathPen
 from fontTools.ttLib import TTFont
-from PIL import Image, ImageOps
+from PIL import Image, ImageOps, ImageStat
+from city_map import THEMES, city_svg
 from verify_activity import StatsError, load_record, verify
 
 ASSETS = Path(__file__).resolve().parent.parent / "assets"
@@ -168,8 +169,13 @@ def load_background(b):
     if re.fullmatch(r"#[0-9a-fA-F]{6}", b):
         return Image.new("RGBA", (SW, SH), b)
     if not Path(b).is_file():
-        die("background must be a #rrggbb colour or an image file")
+        die("background must be day, night, a #rrggbb colour or an image file")
     return ImageOps.fit(ImageOps.exif_transpose(Image.open(b)).convert("RGB"), (SW, SH)).convert("RGBA")
+
+
+def story_svg(inner):
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {SW} {SH}" width="{SW}" height="{SH}">'
+            f"{inner}</svg>")
 
 
 def on_story(bg, im):
@@ -191,8 +197,8 @@ def main():
     g.add_argument("--points")
     g.add_argument("--trace")
     ap.add_argument("--formats", default="svg,png")
-    ap.add_argument("--text", choices=["light", "dark"], default="light")
-    ap.add_argument("--background")
+    ap.add_argument("--text", choices=["light", "dark"], help="default: chosen to suit the background")
+    ap.add_argument("--background", help="day, night, #rrggbb or an image; default is transparent (white for mp4)")
     ap.add_argument("--wobble", type=float, default=1)
     ap.add_argument("--seed", type=int, default=25)
     ap.add_argument("--out", required=True)
@@ -200,8 +206,6 @@ def main():
     fmts = a.formats.split(",")
     if set(fmts) - {"svg", "png", "gif", "mp4"}:
         die("formats can be svg, png, gif, mp4")
-    if "mp4" in fmts and not a.background:
-        die("a video can't be transparent; set --background to a colour or a photo")
 
     if a.strava_record:
         try:
@@ -224,16 +228,28 @@ def main():
         d = json.loads(Path(a.points).read_text())
         v, closed = d["points"], d.get("closed", True)
     q, t = build_route(v, closed, min(max(a.wobble, 0), 2), a.seed)
-    dark = a.text == "dark"
+    k = .94
+    city = None
+    if a.background in THEMES:
+        city = city_svg(a.background, [(x * k + (SW - W * k) / 2, y * k + 262) for x, y in q], a.seed)
+        bg = Image.open(io.BytesIO(cairosvg.svg2png(bytestring=story_svg(city).encode()))).convert("RGBA")
+    else:
+        bg = load_background(a.background) if a.background else None
+    if a.text:
+        dark = a.text == "dark"
+    else:      # look at the area behind the stats
+        dark = bg is None or ImageStat.Stat(bg.convert("L").crop((44, 1378, 1036, 1550))).mean[0] > 140
     txt = text_svg(stats, dark)
-    bg = load_background(a.background) if a.background else None
     Path(a.out).parent.mkdir(parents=True, exist_ok=True)
     full = overlay(q, t, txt, dark)
-    sw = round(W * .94)
+    sw = round(W * k)
     last = len(q) - 1
 
     if "svg" in fmts:
-        Path(a.out + ".svg").write_text(full)
+        out = full
+        if city:
+            out = story_svg(f'{city}<g transform="translate({(SW - W * k) / 2:.1f} 262) scale({k})">{full}</g>')
+        Path(a.out + ".svg").write_text(out)
     if "png" in fmts:
         (on_story(bg, raster(full, sw)) if bg else raster(full, W * 2)).save(a.out + ".png")
     if "gif" in fmts:
@@ -242,6 +258,9 @@ def main():
             s = overlay(q, t, txt, dark, last * i / 89)
             frames.append(on_story(bg, raster(s, sw)).resize((540, 960)) if bg else raster(s, 720))
         pal = frames[-1].convert("RGB").quantize(250, dither=0)
+        # keep exact colours for the trail and dots; 255 is reserved for transparency
+        keep = [(52, 209, 88), (255, 59, 48), *map(tuple, STOPS.tolist()), (255, 0, 255)]
+        pal.putpalette((pal.getpalette() + [0] * 768)[:750] + [x for rgb in keep for x in rgb])
         out = []
         for f in frames:
             p = f.convert("RGB").quantize(palette=pal, dither=0)
@@ -257,9 +276,10 @@ def main():
                "-vf scale=out_color_matrix=bt709:out_range=tv,format=yuv420p "
                "-c:v libx264 -crf 17 -preset veryfast -colorspace bt709 -color_primaries bt709 -color_trc bt709 "
                "-c:a aac -movflags +faststart").split() + [a.out + ".mp4"]
+        vbg = bg or Image.new("RGBA", (SW, SH), "#ffffff")      # video can't be transparent
         ff = subprocess.Popen(cmd, stdin=subprocess.PIPE)
         for i in range(180):
-            b = on_story(bg, raster(overlay(q, t, txt, dark, last * i / 179), sw)).convert("RGB").tobytes()
+            b = on_story(vbg, raster(overlay(q, t, txt, dark, last * i / 179), sw)).convert("RGB").tobytes()
             ff.stdin.write(b)
         for _ in range(90):
             ff.stdin.write(b)
