@@ -1,0 +1,50 @@
+name: Build skill ZIP
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: write # needed to publish the release
+
+concurrency:
+  group: build-skill
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      SKILL: run-route-art
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check the skill
+        run: |
+          test -f "skills/$SKILL/SKILL.md"
+          grep -qx "name: $SKILL" "skills/$SKILL/SKILL.md"
+          for f in "skills/$SKILL"/scripts/*.py; do
+            python3 -c 'import ast, sys; ast.parse(open(sys.argv[1]).read())' "$f"
+          done
+
+      - name: Build the ZIP
+        run: |
+          mkdir -p dist
+          cd skills
+          zip -r "../dist/$SKILL.zip" "$SKILL" -x "*.DS_Store" "*__pycache__*"
+          unzip -t "../dist/$SKILL.zip"
+
+      - name: Publish to the "latest" release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git tag -f latest
+          git push -f origin refs/tags/latest
+          notes="Built automatically from commit $GITHUB_SHA. Download $SKILL.zip and upload it to Claude without unzipping it."
+          if gh release view latest >/dev/null 2>&1; then
+            gh release edit latest --notes "$notes"
+          else
+            gh release create latest --verify-tag --title "Latest build" --notes "$notes"
+          fi
+          gh release upload latest "dist/$SKILL.zip" --clobber

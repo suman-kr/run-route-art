@@ -31,7 +31,7 @@ Set it up once in a browser, then use it on your phone. It works on free account
 
 **Set up**
 
-1. Download [run-route-art.zip](https://github.com/suman-kr/run-route-art/raw/master/dist/run-route-art.zip). Don't unzip it.
+1. Download [run-route-art.zip](https://github.com/suman-kr/run-route-art/releases/download/latest/run-route-art.zip). Don't unzip it.
 2. Sign in at [claude.ai](https://claude.ai) in a browser. A computer is easiest.
 3. Turn on code execution in **Settings > Capabilities**. It may be called "Create and edit files".
 4. Go to [claude.ai/plugins](https://claude.ai/plugins), choose **Add > Upload plugin** and pick the ZIP. If you see **Customize** in the sidebar instead, use **Customize > Skills > + > Create skill > Upload a skill**.
@@ -74,6 +74,10 @@ Share an activity image and say, for example, "make this a heart" or "make a sto
 ```bash
 npx skills update run-route-art -g
 ```
+
+## Releasing
+
+Every push to `master` runs a GitHub Actions job that builds `run-route-art.zip` and attaches it to the [latest release](https://github.com/suman-kr/run-route-art/releases/tag/latest). Don't commit the ZIP.
 
 ## Credits
 
