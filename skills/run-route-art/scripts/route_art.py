@@ -7,7 +7,7 @@ import numpy as np
 from fontTools.pens.svgPathPen import SVGPathPen
 from fontTools.ttLib import TTFont
 from PIL import Image, ImageOps, ImageStat
-from city_map import THEMES, city_svg
+from city_map import THEMES, city_svg, fits_street
 from verify_activity import StatsError, load_record, verify
 
 ASSETS = Path(__file__).resolve().parent.parent / "assets"
@@ -231,7 +231,17 @@ def main():
     k = .94
     city = None
     if a.background in THEMES:
-        city = city_svg(a.background, [(x * k + (SW - W * k) / 2, y * k + 262) for x, y in q], a.seed)
+        def place(p):
+            return [(x * k + (SW - W * k) / 2, y * k + 262) for x, y in p]
+        # the street follows the clean shape; the trail wobbles, but never off the street
+        street = place(build_route(v, closed, 0, a.seed)[0])
+        if closed:
+            street.append(street[0])
+        for w in (.6, .45, .3, .15, 0):
+            q, t = build_route(v, closed, w * min(max(a.wobble, 0), 2), a.seed)
+            if fits_street(place(q), street):
+                break
+        city = city_svg(a.background, street, a.seed)
         bg = Image.open(io.BytesIO(cairosvg.svg2png(bytestring=story_svg(city).encode()))).convert("RGBA")
     else:
         bg = load_background(a.background) if a.background else None

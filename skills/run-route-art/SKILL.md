@@ -79,13 +79,13 @@ Don't draw trademarked logos or characters; offer an original shape.
 
 "City map" with no day or night means day. The plain version is made for placing over their own image. When you send a plain result, mention in one short line that day and night city maps are available.
 
-The maps are invented: flat streets, buildings, parks and a river that make room for the route. `--seed` changes the city. Never add street or place names, and never call it a real place.
+The maps are invented and built around the route: its shape is a street, with blocks, buildings and parks laid out along it, so the trail never crosses a building or park. `--seed` changes the city. On a map the trail wobbles less, so it stays on its street. Never add street or place names, and never call it a real place.
 
 ### 5. Draw
 ```bash
 python3 scripts/route_art.py --activity-image UPLOAD --stats stats.json --shape tree --formats svg,png --out OUTDIR/run-art
 ```
-The script repeats the checks and won't draw if they fail. If a module is missing: `pip install --break-system-packages cairosvg fonttools numpy pillow opencv-python-headless`. Video needs `ffmpeg`; text recognition needs `tesseract`.
+The script repeats the checks and won't draw if they fail. If a module is missing: `pip install --break-system-packages cairosvg fonttools numpy pillow shapely opencv-python-headless`. Video needs `ffmpeg`; text recognition needs `tesseract`.
 
 **Still or animated.** By default make the still image (`svg,png`), and when you send it offer the animated version in one line: a video or GIF where the trail draws itself from the start point to the finish point. If they ask for a video, GIF, animation, story or "moving" route, make that straight away:
 - Video: `--formats mp4`, white unless a background is set.

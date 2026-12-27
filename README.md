@@ -23,7 +23,7 @@ All of these were made from one Strava image. Only the shape and background chan
 - **Night map:** the same style in dark blue. Say "use the night map".
 - **Your own:** give a colour or a photo.
 
-The cities are invented, so they don't show a real place.
+The cities are invented and built around your route, so the trail follows a street and never cuts through a building or park. They don't show a real place.
 
 ## Use it in the Claude app (phone or computer)
 
@@ -59,7 +59,7 @@ Leave out `-g` to install it only in the current project.
 
 Only needed for the Claude Code install:
 
-- Python 3 with `pip install cairosvg fonttools numpy pillow opencv-python-headless`
+- Python 3 with `pip install cairosvg fonttools numpy pillow shapely opencv-python-headless`
 - `tesseract`, to read the numbers from the image independently
 - `ffmpeg`, for video only
 

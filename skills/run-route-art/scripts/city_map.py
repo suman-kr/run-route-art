@@ -1,11 +1,19 @@
-"""Draw an invented flat city map (streets, buildings, parks, river) that makes room for the route."""
+"""Draw an invented flat city map that is built around the route.
+
+The route's shape is laid down first as a street. The land left over is then cut into blocks by smaller
+streets, and the blocks into buildings or parks. So the route always runs along a street and can never
+cross a building or a park.
+"""
 import math
 import random
 
 import numpy as np
-from PIL import Image, ImageDraw
+from shapely import affinity
+from shapely.geometry import LineString, Point, Polygon, box
+from shapely.ops import unary_union
 
 SW, SH = 1080, 1920
+ROUTE_STREET = 44      # width of the street the route runs along
 THEMES = {
     "day": dict(road="#ffffff", block="#e9e4da", buildings=["#d9d1c3", "#d2c9ba", "#dfd8cc", "#cfc9c4"],
                 park="#bfe0b0", tree="#8cc58a", water="#a5d5ee", card="#ffffff"),
@@ -14,113 +22,152 @@ THEMES = {
 }
 
 
-def _mask(pts, w):
-    m = Image.new("L", (SW, SH))
-    d = ImageDraw.Draw(m)
-    d.line(pts, fill=255, width=w, joint="curve")
-    for x, y in pts:
-        d.ellipse((x - w / 2, y - w / 2, x + w / 2, y + w / 2), fill=255)
-    return m.load()
+def _polys(g):
+    return [p for p in getattr(g, "geoms", [g]) if isinstance(p, Polygon) and not p.is_empty]
 
 
-def _hit(m, pts):
-    return any(0 <= x < SW and 0 <= y < SH and m[int(x), int(y)] for x, y in pts)
+def _path(g):
+    out = ""
+    for p in _polys(g):
+        for ring in (p.exterior, *p.interiors):
+            out += "M" + "L".join(f"{x:.1f} {y:.1f}" for x, y in list(ring.coords)[:-1]) + "Z"
+    return out
 
 
-def _path(pts):
-    return "M" + "L".join(f"{x:.1f} {y:.1f}" for x, y in pts)
+def _axes(p):
+    """Centre, long direction, long side and short side of the tightest rectangle around p."""
+    c = np.array(p.minimum_rotated_rectangle.exterior.coords)[:4]
+    a, b = c[1] - c[0], c[2] - c[1]
+    la, lb = np.hypot(*a), np.hypot(*b)
+    if la < lb:
+        a, la, lb = b, lb, la
+    return c.mean(0), a / max(la, 1e-9), la, lb
 
 
-def city_svg(theme, route, seed):
-    """Return SVG elements for a 1080x1920 map. `route` is the trail in the same coordinates."""
+def _cut(p, gap, r):
+    """Split a polygon across its long side, leaving a gap."""
+    mid, u, long, short = _axes(p)
+    m = mid + u * long * r.uniform(-.12, .12)
+    n = np.array([-u[1], u[0]]) * (long + short)
+    return _polys(p.difference(LineString([m - n, m + n]).buffer(gap / 2, cap_style="flat")))
+
+
+def _avenues(street, area):
+    """Carry some straight sides of the shape on past its corners, so they read as ordinary city streets."""
+    pts = np.array(street.simplify(9).coords)
+    closed = np.hypot(*(pts[0] - pts[-1])) < 1
+    n = len(pts)
+    out = []
+    for i in range(n - 1):
+        a, b = pts[i], pts[i + 1]
+        length = np.hypot(*(b - a))
+        if length < 130:
+            continue
+        for end, d, nxt in ((b, (b - a) / length, i + 2), (a, (a - b) / length, i - 1)):
+            if closed:
+                nxt = nxt % (n - 1)
+            if 0 <= nxt < n:
+                e = pts[nxt] - end
+                turn = math.degrees(math.acos(np.clip(np.dot(e, d) / max(np.hypot(*e), 1e-9), -1, 1)))
+                if turn < 35:
+                    continue
+            ray = LineString([end + d * 4, end + d * 3000]).intersection(area)
+            if ray.is_empty or ray.geom_type != "LineString":
+                continue
+            # stop at the first street it meets
+            hits = ray.intersection(unary_union([street, *out]).buffer(1))
+            far = [ray.project(Point(c)) for g in getattr(hits, "geoms", [hits]) if not g.is_empty for c in g.coords]
+            far = [f for f in far if f > 30]
+            if far:
+                ray = LineString([ray.interpolate(0), ray.interpolate(min(far))])
+            # skip it if it would run close beside another street
+            if ray.length < 60 or ray.buffer(55).intersection(unary_union([street, *out])).length > 260:
+                continue
+            out.append(ray)
+    return out
+
+
+def city_svg(theme, street, seed):
+    """Return SVG elements for a 1080x1920 map. `street` is the route's clean centre line."""
     c, r = THEMES[theme], random.Random(seed)
-    a = math.radians(r.choice([-1, 1]) * r.uniform(12, 22))
-    ca, sa = math.cos(a), math.sin(a)
+    street = LineString(street)
+    area = box(-60, -60, SW + 60, SH + 60)
 
-    def rot(x, y):
-        return SW / 2 + x * ca - y * sa, SH / 2 + x * sa + y * ca
-
-    near, tree_near = _mask(route, 74), _mask(route, 58)
-
-    # river across the top corner, mirrored for some seeds
-    pts = np.array([(-60, 500), (120, 540), (250, 410), (420, 270), (640, 190), (860, 155), (1140, 0)], float)
+    pts = np.array([(-120, 480), (120, 520), (250, 390), (420, 250), (640, 170), (860, 135), (1200, -40)], float)
     if r.random() < .5:
         pts[:, 0] = SW - pts[:, 0]
     u, k = np.linspace(0, 1, 80), np.linspace(0, 1, len(pts))
     h = np.hanning(23)
     h /= h.sum()
-    river = list(zip(*(np.convolve(np.pad(np.interp(u, k, pts[:, i]), 11, mode="edge"), h, "valid") for i in (0, 1))))
-    water = _mask(river, 120)
+    line = np.stack([np.convolve(np.pad(np.interp(u, k, pts[:, i]), 11, mode="edge"), h, "valid") for i in (0, 1)], 1)
+    river = LineString(line).buffer(46)
 
-    blocks, mains = [], []
+    route_road = street.buffer(ROUTE_STREET / 2)
+    roads = unary_union([route_road, *(a.buffer(14) for a in _avenues(street, area))])
+    land = area.difference(unary_union([roads, river.buffer(12)]))
 
-    def split(x0, y0, x1, y1, d):
-        w, h = x1 - x0, y1 - y0
-        if max(w, h) < r.uniform(170, 300):
-            blocks.append((x0, y0, x1, y1))
+    blocks = []
+
+    def split(p):
+        if p.area < 60:
             return
-        g = [40, 34, 26][d] if d < 3 else 17
-        f = r.uniform(.36, .64)
-        if w > h:
-            m = x0 + w * f
-            if d < 3:
-                mains.append(((m, y0), (m, y1), g))
-            split(x0, y0, m - g / 2, y1, d + 1)
-            split(m + g / 2, y0, x1, y1, d + 1)
-        else:
-            m = y0 + h * f
-            if d < 3:
-                mains.append(((x0, m), (x1, m), g))
-            split(x0, y0, x1, m - g / 2, d + 1)
-            split(x0, m + g / 2, x1, y1, d + 1)
+        _, _, long, short = _axes(p)
+        if long < r.uniform(150, 250):
+            blocks.append(p)
+            return
+        for q in _cut(p, 24 if p.area > 260000 else 14, r):
+            split(q)
 
-    split(-1000, -1250, 1000, 1250, 0)
-    o, trees = [f'<rect width="{SW}" height="{SH}" fill="{c["road"]}"/>'], []
+    for p in _polys(land):
+        split(p)
 
-    def shape(p, fill, sw):
-        o.append(f'<path d="{_path(p)}Z" fill="{fill}" stroke="{fill}" stroke-width="{sw}" stroke-linejoin="round"/>')
+    o = [f'<rect width="{SW}" height="{SH}" fill="{c["road"]}"/>']
+    trees = []
 
-    for x0, y0, x1, y1 in blocks:
-        corners = [rot(x0, y0), rot(x1, y0), rot(x1, y1), rot(x0, y1)]
-        xs, ys = zip(*corners)
-        park = r.random() < .15
-        if max(xs) < -10 or min(xs) > SW + 10 or max(ys) < -10 or min(ys) > SH + 10:
+    def shape(g, fill):
+        g = g.buffer(-3).buffer(3)      # round the corners without growing past the outline
+        if not g.is_empty:
+            o.append(f'<path d="{_path(g)}" fill="{fill}" fill-rule="evenodd"/>')
+
+    def lots(p, limit):
+        _, _, long, short = _axes(p)
+        if long < limit:
+            if p.area > 300 and short > 13:
+                if r.random() < .22 and p.area > 1500:      # L-shaped building
+                    mid, ux, lg, sh = _axes(p)
+                    corner = affinity.rotate(box(mid[0], mid[1], mid[0] + lg, mid[1] + sh),
+                                             math.degrees(math.atan2(ux[1], ux[0])), origin=tuple(mid))
+                    p = p.difference(corner)
+                if r.random() > .05:
+                    shape(p, r.choice(c["buildings"]))
+            return
+        for q in _cut(p, 5, r):
+            lots(q, limit)
+
+    screen = box(-10, -10, SW + 10, SH + 10)
+    for b in blocks:
+        if not b.intersects(screen):
             continue
-        shape(corners, c["park"] if park else c["block"], 8)
-        if park:
-            for _ in range(int((x1 - x0) * (y1 - y0) / 1700)):
-                s = r.uniform(7, 13)
-                x, y = rot(r.uniform(x0 + 15, x1 - 15), r.uniform(y0 + 15, y1 - 15))
-                box = [(x + i, y + j) for i in (-s, 0, s) for j in (-s, 0, s)]
-                if not _hit(tree_near, box) and not _hit(water, box):
-                    trees.append(f'<circle cx="{x:.0f}" cy="{y:.0f}" r="{s:.0f}" fill="{c["tree"]}"/>')
+        _, _, long, short = _axes(b)
+        park = r.random() < .13 or b.area < 2600 or short < 34
+        shape(b, c["park"] if park else c["block"])
+        if not park:
+            for p in _polys(b.buffer(-6, join_style="mitre")):
+                lots(p, r.uniform(58, 92))
             continue
-        nx, ny = (max(1, round(v / r.uniform(58, 88))) for v in (x1 - x0, y1 - y0))
-        cw, ch = (x1 - x0) / nx, (y1 - y0) / ny
-        for i in range(nx):
-            for j in range(ny):
-                if r.random() < .07:
-                    continue
-                bx, by = x0 + i * cw + 5, y0 + j * ch + 5
-                ex, ey = bx + cw - 10, by + ch - 10
-                if r.random() < .35:
-                    ex -= cw * r.uniform(.1, .3)
-                if r.random() < .35:
-                    by += ch * r.uniform(.1, .3)
-                p = [(bx, by), (ex, by), (ex, ey), (bx, ey)]
-                if r.random() < .25:
-                    mx, my = (bx + ex) / 2, (by + ey) / 2
-                    p = [(bx, by), (ex, by), (ex, my), (mx, my), (mx, ey), (bx, ey)]
-                fill = r.choice(c["buildings"])
-                grid = [rot(bx + (ex - bx) * e, by + (ey - by) * f)
-                        for e in (0, .25, .5, .75, 1) for f in (0, .25, .5, .75, 1)]
-                if not _hit(near, grid) and not _hit(water, grid):
-                    shape([rot(*z) for z in p], fill, 4)
-    o.append(f'<path d="{_path(river)}" fill="none" stroke="{c["water"]}" stroke-width="96"/>')
-    for p0, p1, g in mains:      # main streets cross the river as bridges
-        o.append(f'<path d="{_path([rot(*p0), rot(*p1)])}" stroke="{c["road"]}" stroke-width="{g - 8}"/>')
-    o.append(f'<path d="{_path(route)}" fill="none" stroke="{c["road"]}" stroke-width="46" '
-             'stroke-linecap="round" stroke-linejoin="round"/>')
+        x0, y0, x1, y1 = b.bounds
+        for _ in range(int(b.area / 1100)):
+            s = r.uniform(6, 12)
+            x, y = r.uniform(x0, x1), r.uniform(y0, y1)
+            if b.contains(Point(x, y).buffer(s + 4)):
+                trees.append(f'<circle cx="{x:.0f}" cy="{y:.0f}" r="{s:.0f}" fill="{c["tree"]}"/>')
     o += trees
+    # the river, with the streets crossing it as bridges
+    o.append(f'<path d="{_path(river.difference(roads))}" fill="{c["water"]}" fill-rule="evenodd"/>')
     o.append(f'<rect x="44" y="1378" width="992" height="172" rx="44" fill="{c["card"]}" fill-opacity=".93"/>')
     return "".join(o)
+
+
+def fits_street(trail, street, half_width=7):
+    """True if the drawn trail stays inside the route's street all the way."""
+    return LineString(street).buffer(ROUTE_STREET / 2).covers(LineString(trail).buffer(half_width))
